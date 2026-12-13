@@ -79,7 +79,7 @@ export default async function RequestDetail({
           판매자로 지원하기
         </button>
         <p id="apply-note" className="muted">
-          로그인 기능 준비 중
+          지원 기능 준비 중
         </p>
       </div>
     </div>

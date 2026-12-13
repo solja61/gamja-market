@@ -492,6 +492,98 @@ textarea {
 .preview dd {
   white-space: pre-wrap;
 }
+.header-email {
+  max-width: clamp(90px, 24vw, 220px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+.auth-checking {
+  display: inline-flex;
+  align-items: center;
+  min-height: 42px;
+  padding-inline: 8px;
+  color: var(--muted);
+  font-size: 0.84rem;
+  white-space: nowrap;
+}
+.auth-page {
+  max-width: 460px;
+}
+.auth-form {
+  gap: 18px;
+}
+.auth-form > .button {
+  width: 100%;
+}
+.field-hint {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.form-alert,
+.auth-notice {
+  border-radius: 10px;
+  padding: 12px 14px;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+.form-alert {
+  background: #fbeceb;
+  border: 1px solid #f0c9c5;
+  color: #8e2a21;
+}
+.auth-notice {
+  @apply flex flex-wrap items-center justify-between gap-2;
+  margin-bottom: 18px;
+  background: #edf3dc;
+  border: 1px solid #d6e4ae;
+  color: var(--green);
+}
+.auth-notice.error {
+  background: #fbeceb;
+  border-color: #f0c9c5;
+  color: #8e2a21;
+}
+.notice-actions {
+  @apply flex items-center gap-2;
+}
+.notice-close {
+  min-width: 32px;
+  min-height: 32px;
+  border-radius: 8px;
+  font-size: 1.2rem;
+  line-height: 1;
+}
+.inline-link {
+  color: var(--green);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  justify-self: start;
+  font-size: 0.875rem;
+}
+.auth-switch {
+  text-align: center;
+  font-size: 0.875rem;
+}
+.auth-state {
+  padding: 24px;
+  text-align: center;
+  color: var(--muted);
+}
+@media (max-width: 520px) {
+  .header-row {
+    flex-wrap: wrap;
+    padding-block: 10px;
+  }
+  .header-row nav {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+}
 @media (min-width: 700px) {
   .filters {
     grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr));

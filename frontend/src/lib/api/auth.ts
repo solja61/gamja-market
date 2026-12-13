@@ -5,10 +5,10 @@ import type {
   SignupRequest,
 } from "@/types/auth";
 
-const DEFAULT_API_BASE_URL = "http://localhost:8000";
-
 export function getApiBaseUrl() {
-  const value = process.env.NEXT_PUBLIC_API_BASE_URL || DEFAULT_API_BASE_URL;
+  const fallback =
+    process.env.NODE_ENV === "production" ? "" : "http://localhost:8000";
+  const value = process.env.NEXT_PUBLIC_API_BASE_URL || fallback;
   return value.replace(/\/+$/, "");
 }
 

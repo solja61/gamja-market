@@ -1,28 +1,45 @@
-import { expect, test } from "vitest";
-import {
-  getApplicationsByRequestId,
-  getRequestById,
-  getRequests,
-} from "@/lib/data";
-import { categories, statusLabels } from "@/lib/labels";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, expect, test, vi } from "vitest";
+import { getRequestById } from "@/lib/data";
+import { apiError, mockApi } from "./auth-fixtures";
+import { detail, detailPath, purchaseRequest } from "./request-fixtures";
 
-test("목업 데이터는 전체 카테고리·상태를 포함하며 지원 건수가 일치한다", async () => {
-  const requests = await getRequests();
-  expect(requests.length).toBeGreaterThanOrEqual(12);
-  expect(new Set(requests.map(({ category }) => category))).toEqual(
-    new Set(Object.keys(categories)),
+afterEach(() => vi.unstubAllGlobals());
+
+test("구매요청 상세는 API 응답을 반환하고 404만 null로 바꾼다", async () => {
+  mockApi({
+    ["GET " + detailPath]: [
+      detail,
+      () => apiError(404, "REQUEST_NOT_FOUND"),
+      () => apiError(503, "SERVICE_UNAVAILABLE"),
+    ],
+  });
+  await expect(getRequestById(purchaseRequest.id)).resolves.toEqual(
+    purchaseRequest,
   );
-  expect(new Set(requests.map(({ status }) => status))).toEqual(
-    new Set(Object.keys(statusLabels)),
-  );
-  expect(requests.some(({ applicationCount }) => applicationCount === 0)).toBe(
-    true,
-  );
-  for (const request of requests) {
-    expect(await getApplicationsByRequestId(request.id)).toHaveLength(
-      request.applicationCount,
-    );
-    expect(request.applicationCount).toBeLessThanOrEqual(5);
+  await expect(getRequestById(purchaseRequest.id)).resolves.toBeNull();
+  await expect(getRequestById(purchaseRequest.id)).rejects.toMatchObject({
+    status: 503,
+    code: "SERVICE_UNAVAILABLE",
+  });
+});
+
+test("앱 소스에 목업 디렉토리 또는 목업 모듈 참조가 없다", () => {
+  const src = join(process.cwd(), "src");
+  const mockDirectory = join(src, "lib", "mock");
+  const matches: string[] = [];
+  for (const entry of readdirSync(src, {
+    recursive: true,
+    withFileTypes: true,
+  })) {
+    if (!entry.isFile() || !/\.[cm]?[jt]sx?$/.test(entry.name)) continue;
+    const path = join(entry.parentPath, entry.name);
+    const source = readFileSync(path, "utf8");
+    if (/\blib\/mock\b|["']\.\/mock\//.test(source)) matches.push(path);
   }
-  expect(await getRequestById("missing")).toBeNull();
+  expect({ hasMockDirectory: existsSync(mockDirectory), matches }).toEqual({
+    hasMockDirectory: false,
+    matches: [],
+  });
 });

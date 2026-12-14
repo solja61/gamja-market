@@ -4,6 +4,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
+from app.core.errors import AppError
 from app.core.security import (
     DUMMY_PASSWORD_HASH,
     hash_password,
@@ -17,21 +18,8 @@ from app.db.models import User
 from app.repositories import sessions, users
 
 
-class AuthError(Exception):
-    def __init__(
-        self,
-        status_code: int,
-        code: str,
-        message: str,
-        fields: dict[str, list[str]] | None = None,
-        *,
-        clear_session_cookie: bool = False,
-    ):
-        self.status_code = status_code
-        self.code = code
-        self.message = message
-        self.fields = fields or {}
-        self.clear_session_cookie = clear_session_cookie
+class AuthError(AppError):
+    pass
 
 
 def _now() -> datetime:
@@ -79,10 +67,14 @@ def signup(db: Session, *, email: str, password: str, settings: Settings) -> tup
                 "이미 가입된 이메일입니다. 로그인해 주세요.",
                 {"email": ["이미 가입된 이메일입니다. 로그인해 주세요."]},
             ) from error
-        raise AuthError(503, "SERVICE_UNAVAILABLE", "서비스를 일시적으로 사용할 수 없어요.") from error
+        raise AuthError(
+            503, "SERVICE_UNAVAILABLE", "서비스를 일시적으로 사용할 수 없어요."
+        ) from error
     except SQLAlchemyError as error:
         db.rollback()
-        raise AuthError(503, "SERVICE_UNAVAILABLE", "서비스를 일시적으로 사용할 수 없어요.") from error
+        raise AuthError(
+            503, "SERVICE_UNAVAILABLE", "서비스를 일시적으로 사용할 수 없어요."
+        ) from error
 
 
 def login(
@@ -107,7 +99,9 @@ def login(
         raise
     except SQLAlchemyError as error:
         db.rollback()
-        raise AuthError(503, "SERVICE_UNAVAILABLE", "서비스를 일시적으로 사용할 수 없어요.") from error
+        raise AuthError(
+            503, "SERVICE_UNAVAILABLE", "서비스를 일시적으로 사용할 수 없어요."
+        ) from error
 
 
 def logout(db: Session, token: str | None) -> None:
@@ -118,7 +112,9 @@ def logout(db: Session, token: str | None) -> None:
         db.commit()
     except SQLAlchemyError as error:
         db.rollback()
-        raise AuthError(503, "SERVICE_UNAVAILABLE", "서비스를 일시적으로 사용할 수 없어요.") from error
+        raise AuthError(
+            503, "SERVICE_UNAVAILABLE", "서비스를 일시적으로 사용할 수 없어요."
+        ) from error
 
 
 def authenticated_user(db: Session, token: str | None) -> User:
@@ -132,4 +128,6 @@ def authenticated_user(db: Session, token: str | None) -> User:
     except AuthError:
         raise
     except SQLAlchemyError as error:
-        raise AuthError(503, "SERVICE_UNAVAILABLE", "서비스를 일시적으로 사용할 수 없어요.") from error
+        raise AuthError(
+            503, "SERVICE_UNAVAILABLE", "서비스를 일시적으로 사용할 수 없어요."
+        ) from error

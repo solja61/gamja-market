@@ -5,6 +5,7 @@ import {
   getApiBaseUrl,
   login,
   logout,
+  onUnauthenticated,
   signup,
 } from "@/lib/api/auth";
 import type { SignupFormValues } from "@/types/auth";
@@ -150,4 +151,58 @@ test("로그아웃 403/503은 실패로 처리한다", async () => {
   });
   await expect(logout()).rejects.toMatchObject({ code: "ORIGIN_NOT_ALLOWED" });
   await expect(logout()).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+});
+
+function pageAt(hostname: string) {
+  vi.stubGlobal("location", new URL(`http://${hostname}:3000/`));
+}
+
+test.each([
+  ["localhost", "http://127.0.0.1:8000", "http://localhost:8000"],
+  ["127.0.0.1", "http://localhost:8000", "http://127.0.0.1:8000"],
+  ["localhost", "http://127.0.0.1:9100/base/", "http://localhost:9100/base"],
+])(
+  "개발 중 %s 페이지와 루프백 API 주소(%s)의 호스트가 다르면 페이지 호스트로 맞춘다",
+  (page, configured, expected) => {
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("NEXT_PUBLIC_API_BASE_URL", configured);
+    pageAt(page);
+    expect(getApiBaseUrl()).toBe(expected);
+  },
+);
+
+test.each([
+  ["localhost", "http://localhost:8000"],
+  ["127.0.0.1", "http://127.0.0.1:8000"],
+  ["localhost", "https://api.example.com"],
+  ["127.0.0.1", "https://localhost.example.com:8443"],
+  ["app.example.com", "http://127.0.0.1:8000"],
+  ["192.168.0.5", "http://localhost:8000"],
+])(
+  "%s 페이지에서 %s 주소는 바꾸지 않는다",
+  (page, configured) => {
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("NEXT_PUBLIC_API_BASE_URL", configured);
+    pageAt(page);
+    expect(getApiBaseUrl()).toBe(configured);
+  },
+);
+
+test("운영 환경에서는 루프백 주소도 정규화하지 않는다", () => {
+  vi.stubEnv("NODE_ENV", "production");
+  vi.stubEnv("NEXT_PUBLIC_API_BASE_URL", "http://127.0.0.1:8000");
+  pageAt("localhost");
+  expect(getApiBaseUrl()).toBe("http://127.0.0.1:8000");
+});
+
+test("me의 401은 전역 인증 해제 리스너를 호출하지 않는다", async () => {
+  mockApi({ "GET /api/auth/me": [() => apiError(401, "UNAUTHENTICATED")] });
+  const listener = vi.fn();
+  const unsubscribe = onUnauthenticated(listener);
+  try {
+    await expect(fetchCurrentUser()).resolves.toBeNull();
+    expect(listener).not.toHaveBeenCalled();
+  } finally {
+    unsubscribe();
+  }
 });

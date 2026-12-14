@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { RequestForm } from "@/features/requests/RequestForm";
+import { RequestFormGate } from "@/features/requests/RequestFormGate";
 
 export const metadata = { title: "구매요청 등록" };
 
@@ -10,7 +10,7 @@ export default function NewRequest() {
         ← 구매요청 목록
       </Link>
       <h1>구매요청 등록</h1>
-      <RequestForm />
+      <RequestFormGate />
     </div>
   );
 }

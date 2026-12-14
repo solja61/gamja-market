@@ -1,17 +1,8 @@
 import Link from "next/link";
-import { connection } from "next/server";
 import { Suspense } from "react";
 import { RequestList } from "@/features/requests/RequestList";
-import { getRequests } from "@/lib/data";
 
-async function getRequestTime() {
-  await connection();
-  return Date.now();
-}
-
-export default async function Home() {
-  const now = await getRequestTime();
-  const requests = await getRequests();
+export default function Home() {
   return (
     <>
       <section className="hero">
@@ -32,7 +23,7 @@ export default async function Home() {
         </div>
       </section>
       <Suspense fallback={<p role="status">구매요청을 불러오는 중이에요.</p>}>
-        <RequestList requests={requests} now={now} />
+        <RequestList />
       </Suspense>
     </>
   );

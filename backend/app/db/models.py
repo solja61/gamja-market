@@ -1,8 +1,17 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, String, UniqueConstraint, text
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    String,
+    Text,
+    UniqueConstraint,
+    text,
+)
+from sqlalchemy.dialects.postgresql import ARRAY, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -33,5 +42,47 @@ class Session(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=text("CURRENT_TIMESTAMP")
     )
-    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, index=True
+    )
     user: Mapped[User] = relationship(back_populates="sessions")
+
+
+class PurchaseRequest(Base):
+    __tablename__ = "purchase_requests"
+    __table_args__ = (
+        CheckConstraint(
+            "category IN ('DIGITAL', 'APPLIANCE', 'FURNITURE', 'FASHION', 'BOOK', 'SPORTS', 'ETC')",
+            name="ck_purchase_requests_category",
+        ),
+        CheckConstraint(
+            "char_length(description) <= 1000", name="ck_purchase_requests_description_length"
+        ),
+        CheckConstraint("cardinality(specs) <= 10", name="ck_purchase_requests_specs_count"),
+        CheckConstraint("price_min >= 0", name="ck_purchase_requests_price_min"),
+        CheckConstraint(
+            "price_max <= 1000000000 AND price_max >= price_min",
+            name="ck_purchase_requests_price_range",
+        ),
+        CheckConstraint(
+            "status IN ('OPEN', 'MATCHED', 'CLOSED')", name="ck_purchase_requests_status"
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    buyer_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    title: Mapped[str] = mapped_column(String(50), nullable=False)
+    category: Mapped[str] = mapped_column(String(20), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("''"))
+    specs: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), nullable=False, server_default=text("'{}'")
+    )
+    price_min: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    price_max: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    location: Mapped[str] = mapped_column(String(50), nullable=False)
+    status: Mapped[str] = mapped_column(String(10), nullable=False, server_default=text("'OPEN'"))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("CURRENT_TIMESTAMP")
+    )

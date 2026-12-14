@@ -27,3 +27,35 @@ export interface SellerApplication {
   message: string;
   createdAt: string;
 }
+
+export type RequestSort =
+  "latest" | "price-desc" | "price-asc" | "applications";
+
+/** 목록 API 쿼리. 비어 있는 필터는 "" 로 표현한다. */
+export interface RequestListQuery {
+  q: string;
+  category: Category | "";
+  status: RequestStatus | "";
+  sort: RequestSort;
+  /** 생략하면 서버 기본값(20, 0)을 쓴다. */
+  limit?: number;
+  offset?: number;
+}
+
+export interface RequestListResponse {
+  items: PurchaseRequest[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+/** 등록 API 본문. 서버가 받는 7개 필드와 정확히 일치한다. */
+export interface CreatePurchaseRequestInput {
+  title: string;
+  category: Category;
+  specs: string[];
+  priceMin: number;
+  priceMax: number;
+  location: string;
+  description: string;
+}

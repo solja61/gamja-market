@@ -4,12 +4,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 
 from app.api.auth import router as auth_router
+from app.api.requests import router as requests_router
 from app.core.config import get_settings
+from app.core.errors import AppError
 from app.schemas.auth import ErrorDetail, ErrorEnvelope
-from app.services.auth import AuthError
 
 
-def error_response(status_code: int, code: str, message: str, fields: dict[str, list[str]] | None = None) -> JSONResponse:
+def error_response(
+    status_code: int, code: str, message: str, fields: dict[str, list[str]] | None = None
+) -> JSONResponse:
     body = ErrorEnvelope(error=ErrorDetail(code=code, message=message, fields=fields or {}))
     return JSONResponse(status_code=status_code, content=body.model_dump())
 
@@ -27,16 +30,12 @@ def create_app() -> FastAPI:
 
     @app.middleware("http")
     async def limit_and_disable_cache(request: Request, call_next):
-        content_length = request.headers.get("content-length")
-        if content_length and content_length.isdigit() and int(content_length) > 8192:
-            response: Response = error_response(413, "REQUEST_TOO_LARGE", "요청 본문이 너무 큽니다.")
-        else:
-            response = await call_next(request)
+        response: Response = await call_next(request)
         response.headers["Cache-Control"] = "no-store"
         return response
 
-    @app.exception_handler(AuthError)
-    async def auth_error_handler(_: Request, error: AuthError) -> JSONResponse:
+    @app.exception_handler(AppError)
+    async def app_error_handler(_: Request, error: AppError) -> JSONResponse:
         response = error_response(error.status_code, error.code, error.message, error.fields)
         if error.clear_session_cookie:
             settings = get_settings()
@@ -62,6 +61,7 @@ def create_app() -> FastAPI:
         return error_response(500, "INTERNAL_ERROR", "예상하지 못한 오류가 발생했어요.")
 
     app.include_router(auth_router)
+    app.include_router(requests_router)
     return app
 
 

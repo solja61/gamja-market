@@ -15,6 +15,12 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
+test("운영 환경에서는 기본적으로 같은 도메인의 API를 호출한다", () => {
+  vi.stubEnv("NODE_ENV", "production");
+  vi.stubEnv("NEXT_PUBLIC_API_BASE_URL", "");
+  expect(getApiBaseUrl()).toBe("");
+});
+
 test("공개 API 주소 환경변수를 사용하고 끝 슬래시를 제거한다", () => {
   vi.stubEnv("NEXT_PUBLIC_API_BASE_URL", "");
   expect(getApiBaseUrl()).toBe("http://localhost:8000");

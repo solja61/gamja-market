@@ -1,4 +1,4 @@
-# Backend authentication API
+# Backend API
 
 1. Copy `.env.example` to `.env`.
 2. Start the existing development database without deleting its volume: `docker compose up -d postgres`.
@@ -9,3 +9,12 @@ Run the PostgreSQL integration suite with `uv run pytest`. Each test creates a u
 
 The current learning-scope implementation does not include distributed login/signup rate limiting.
 Add a shared gateway or store-backed limiter before an internet-facing deployment.
+
+## Purchase requests
+
+`20261214_0002` adds the `purchase_requests` table used by `GET /api/requests`,
+`GET /api/requests/{id}`, and authenticated `POST /api/requests`. Start only this
+workspace's development database (`docker compose up -d postgres`), verify it is healthy
+with `docker compose ps`, then apply `uv run alembic upgrade head`. Check the result with
+`uv run alembic current` and `docker compose exec postgres psql -U gamja -d gamja_market -c "\\d purchase_requests"`.
+Do not apply this migration to a production or remote database without human approval.

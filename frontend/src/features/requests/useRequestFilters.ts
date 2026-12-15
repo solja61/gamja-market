@@ -3,21 +3,23 @@
 import { useSearchParams } from "next/navigation";
 import { useSyncExternalStore } from "react";
 import { categories, statusLabels } from "@/lib/labels";
-import type { Category, PurchaseRequest, RequestStatus } from "@/types";
+import type { Category, RequestSort, RequestStatus } from "@/types";
 
-export const sortLabels = {
+export const sortLabels: Record<RequestSort, string> = {
   latest: "최신순",
   "price-desc": "희망가 높은순",
   "price-asc": "희망가 낮은순",
   applications: "지원 많은순",
 };
 
-type Sort = keyof typeof sortLabels;
+// 서버는 51자 이상의 검색어를 422로 거절하므로 URL 값을 먼저 정제한다.
+const MAX_QUERY_LENGTH = 50;
+
 export interface Filters {
   q: string;
   category: Category | "";
   status: RequestStatus | "";
-  sort: Sort;
+  sort: RequestSort;
 }
 
 export const defaultFilters: Filters = {
@@ -32,43 +34,15 @@ export function readFilters(params: Pick<URLSearchParams, "get">): Filters {
   const status = params.get("status") ?? "";
   const sort = params.get("sort") ?? "";
   return {
-    q: params.get("q") ?? "",
+    q: Array.from(params.get("q") ?? "")
+      .slice(0, MAX_QUERY_LENGTH)
+      .join(""),
     category: Object.hasOwn(categories, category) ? (category as Category) : "",
     status: Object.hasOwn(statusLabels, status)
       ? (status as RequestStatus)
       : "",
-    sort: Object.hasOwn(sortLabels, sort) ? (sort as Sort) : "latest",
+    sort: Object.hasOwn(sortLabels, sort) ? (sort as RequestSort) : "latest",
   };
-}
-
-const newest = (a: PurchaseRequest, b: PurchaseRequest) =>
-  Date.parse(b.createdAt) - Date.parse(a.createdAt);
-const compare: Record<
-  Sort,
-  (a: PurchaseRequest, b: PurchaseRequest) => number
-> = {
-  latest: newest,
-  "price-desc": (a, b) => b.priceMax - a.priceMax || newest(a, b),
-  "price-asc": (a, b) => a.priceMax - b.priceMax || newest(a, b),
-  applications: (a, b) =>
-    b.applicationCount - a.applicationCount || newest(a, b),
-};
-
-export function filterRequests(
-  requests: PurchaseRequest[],
-  { q, category, status, sort }: Filters,
-) {
-  const keyword = q.trim().toLowerCase();
-  return requests
-    .filter(
-      (request) =>
-        (!keyword ||
-          request.title.toLowerCase().includes(keyword) ||
-          request.description.toLowerCase().includes(keyword)) &&
-        (!category || request.category === category) &&
-        (!status || request.status === status),
-    )
-    .sort(compare[sort]);
 }
 
 const filtersChanged = "gamja:filters-changed";
@@ -86,7 +60,8 @@ function getSearch() {
   return window.location.search;
 }
 
-export function useRequestFilters(requests: PurchaseRequest[]) {
+/** URL 쿼리와 동기화된 필터. 필터링·정렬은 서버가 수행한다. */
+export function useRequestFilters() {
   const params = useSearchParams();
   // Keep controlled inputs in sync while Next.js updates its router in a transition.
   const search = useSyncExternalStore(subscribeToSearch, getSearch, () =>
@@ -107,7 +82,6 @@ export function useRequestFilters(requests: PurchaseRequest[]) {
 
   return {
     filters,
-    results: filterRequests(requests, filters),
     update,
     reset: () => update(defaultFilters),
   };

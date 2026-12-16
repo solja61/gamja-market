@@ -4,6 +4,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 
 from app.api.auth import router as auth_router
+from app.api.applications import router as applications_router
+from app.api.chat_rooms import router as chat_rooms_router
 from app.api.request_photos import router as request_photos_router
 from app.api.requests import router as requests_router
 from app.core.config import get_settings
@@ -65,6 +67,8 @@ def create_app() -> FastAPI:
 
     app.include_router(auth_router)
     app.include_router(requests_router)
+    app.include_router(applications_router)
+    app.include_router(chat_rooms_router)
     app.include_router(request_photos_router)
     return app
 

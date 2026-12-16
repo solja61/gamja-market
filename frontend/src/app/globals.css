@@ -739,3 +739,37 @@ textarea {
     transition: none;
   }
 }
+.apply-panel {
+  display: grid;
+  gap: 14px;
+  padding: clamp(16px, 3vw, 28px);
+}
+.apply-form {
+  display: grid;
+  gap: 18px;
+}
+.field-warning {
+  color: #8a5a00;
+  font-size: 0.84rem;
+}
+.offer-chat {
+  justify-self: start;
+}
+.chat-header,
+.chat-summary,
+.chat-messages {
+  display: grid;
+  gap: 10px;
+  padding: clamp(16px, 3vw, 24px);
+}
+.chat-header h1 a:hover {
+  text-decoration: underline;
+}
+.chat-input {
+  display: flex;
+  gap: 8px;
+}
+.chat-input input {
+  flex: 1;
+  min-width: 0;
+}

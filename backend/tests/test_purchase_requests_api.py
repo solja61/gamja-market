@@ -65,6 +65,7 @@ def test_migration_round_trip(test_engine):
         config.attributes["connection"] = connection
         [head] = ScriptDirectory.from_config(config).get_heads()
         assert connection.scalar(text("SELECT version_num FROM alembic_version")) == head
+        assert inspect(connection).has_table("alembic_version")
         assert inspect(connection).has_table("purchase_requests")
         command.downgrade(config, "20261213_0001")
         assert not inspect(connection).has_table("purchase_requests")

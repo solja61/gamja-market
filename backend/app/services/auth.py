@@ -131,3 +131,17 @@ def authenticated_user(db: Session, token: str | None) -> User:
         raise AuthError(
             503, "SERVICE_UNAVAILABLE", "서비스를 일시적으로 사용할 수 없어요."
         ) from error
+
+
+def optional_user(db: Session, token: str | None) -> User | None:
+    if not token:
+        return None
+    try:
+        session = sessions.get(db, token_hash(token))
+        if not session or session.expires_at <= _now():
+            return None
+        return session.user
+    except SQLAlchemyError as error:
+        raise AuthError(
+            503, "SERVICE_UNAVAILABLE", "서비스를 일시적으로 사용할 수 없어요."
+        ) from error

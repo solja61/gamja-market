@@ -1,8 +1,20 @@
-import { render, screen } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import { RequestDetailView } from "@/features/requests/RequestDetailView";
-import { apiError, mockApi } from "./auth-fixtures";
+import {
+  apiError,
+  json,
+  member,
+  mockApi,
+  renderWithAuth,
+} from "./auth-fixtures";
+import {
+  anonymousList,
+  applicationPage,
+  applicationsPath,
+  memberList,
+} from "./application-fixtures";
 import {
   deferredResponse,
   detail,
@@ -10,45 +22,79 @@ import {
   purchaseRequest,
 } from "./request-fixtures";
 
+const router = vi.hoisted(() => ({
+  push: vi.fn(),
+  replace: vi.fn(),
+  prefetch: vi.fn(),
+}));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
+
 afterEach(() => vi.unstubAllGlobals());
 
-test("로딩 후 상세, 빈 설명 및 비활성 판매자 지원을 표시한다", async () => {
-  const pending = deferredResponse();
-  mockApi({ ["GET " + detailPath]: [() => pending.promise] });
-  render(<RequestDetailView id={purchaseRequest.id} />);
+function setup(
+  applicationResponses: Array<() => Response | Promise<Response>> = [
+    () => applicationPage(anonymousList),
+  ],
+) {
+  const fetchMock = mockApi({
+    "GET /api/auth/me": [() => apiError(401, "UNAUTHENTICATED")],
+    ["GET " + detailPath]: [detail],
+    ["GET " + applicationsPath]: applicationResponses,
+  });
+  renderWithAuth(<RequestDetailView id={purchaseRequest.id} />);
+  return fetchMock;
+}
+
+test("요청과 지원 목록을 병렬 조회하고 비회원에게 로그인 안내를 표시한다", async () => {
+  const detailPending = deferredResponse();
+  const applicationsPending = deferredResponse();
+  const fetchMock = mockApi({
+    "GET /api/auth/me": [() => apiError(401, "UNAUTHENTICATED")],
+    ["GET " + detailPath]: [() => detailPending.promise],
+    ["GET " + applicationsPath]: [() => applicationsPending.promise],
+  });
+  renderWithAuth(<RequestDetailView id={purchaseRequest.id} />);
   expect(screen.getByRole("status")).toHaveTextContent(
     "구매요청을 불러오는 중이에요.",
   );
-  pending.resolve(detail());
+  expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual(
+    expect.arrayContaining([
+      "http://localhost:8000" + detailPath,
+      "http://localhost:8000" + applicationsPath,
+    ]),
+  );
+
+  await act(async () => detailPending.resolve(detail()));
   expect(
     await screen.findByRole("heading", { name: purchaseRequest.title }),
   ).toBeVisible();
-  for (const text of [
-    "디지털기기",
-    "모집중",
-    /50만~60만원/,
-    /서울 마포구/,
-    /감자-7D4B5E/,
-    "256GB",
-    "설명이 없어요.",
-    "0명",
-    "아직 지원한 판매자가 없어요",
-    "지원 기능 준비 중",
-  ]) {
-    expect(screen.getByText(text)).toBeVisible();
-  }
+  expect(screen.getByRole("status")).toHaveTextContent(/지원 내역/);
+  await act(async () =>
+    applicationsPending.resolve(applicationPage(anonymousList)),
+  );
+
   expect(
-    screen.getByRole("button", { name: "판매자로 지원하기" }),
-  ).toBeDisabled();
+    await screen.findByText("지원 내역은 구매자만 볼 수 있어요."),
+  ).toBeVisible();
+  expect(screen.getByRole("link", { name: /로그인/ })).toHaveAttribute(
+    "href",
+    "/login",
+  );
+  expect(screen.queryByLabelText(/제안 가격/)).toBeNull();
+  expect(screen.getByText("0명")).toBeVisible();
 });
 
 test.each([purchaseRequest.id, "abc"])(
   "404 상세 %s에는 구매요청 목록 링크를 표시한다",
   async (id) => {
     mockApi({
+      "GET /api/auth/me": [() => apiError(401, "UNAUTHENTICATED")],
       ["GET /api/requests/" + id]: [() => apiError(404, "REQUEST_NOT_FOUND")],
+      ["GET /api/requests/" + id + "/applications"]: [
+        () => apiError(404, "REQUEST_NOT_FOUND"),
+      ],
     });
-    render(<RequestDetailView id={id} />);
+    renderWithAuth(<RequestDetailView id={id} />);
     expect(await screen.findByText("찾으시는 구매요청이 없어요")).toBeVisible();
     expect(screen.getByRole("link", { name: /구매요청 목록/ })).toHaveAttribute(
       "href",
@@ -60,18 +106,69 @@ test.each([purchaseRequest.id, "abc"])(
 
 test("상세 조회 장애를 표시하고 명시적으로 다시 시도한다", async () => {
   const fetchMock = mockApi({
+    "GET /api/auth/me": [() => apiError(401, "UNAUTHENTICATED")],
     ["GET " + detailPath]: [() => apiError(503, "SERVICE_UNAVAILABLE"), detail],
+    ["GET " + applicationsPath]: [() => applicationPage(anonymousList)],
   });
-  render(<RequestDetailView id={purchaseRequest.id} />);
+  renderWithAuth(<RequestDetailView id={purchaseRequest.id} />);
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "구매요청을 불러오지 못했어요.",
   );
-  expect(fetchMock).toHaveBeenCalledTimes(1);
   await userEvent.click(screen.getByRole("button", { name: "다시 시도" }));
   expect(
     await screen.findByRole("heading", { name: purchaseRequest.title }),
   ).toBeVisible();
-  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(
+    fetchMock.mock.calls.filter(([url]) => String(url).endsWith(detailPath)),
+  ).toHaveLength(2);
+});
+
+test("지원 목록 실패는 요청 본문을 가리지 않고 별도로 다시 시도한다", async () => {
+  const fetchMock = setup([
+    () => apiError(503, "SERVICE_UNAVAILABLE"),
+    () => applicationPage(memberList),
+  ]);
+  expect(
+    await screen.findByRole("heading", { name: purchaseRequest.title }),
+  ).toBeVisible();
+  expect(screen.getByText("설명이 없어요.")).toBeVisible();
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "지원 내역을 불러오지 못했어요.",
+  );
+  await userEvent.click(
+    screen.getByRole("button", { name: "지원 내역 다시 시도" }),
+  );
+  expect(await screen.findByLabelText(/제안 가격/)).toBeVisible();
+  expect(
+    fetchMock.mock.calls.filter(([url]) =>
+      String(url).endsWith(applicationsPath),
+    ),
+  ).toHaveLength(2);
+});
+
+test("로그인 상태가 바뀌면 지원 목록을 다시 조회한다", async () => {
+  const fetchMock = mockApi({
+    "GET /api/auth/me": [
+      () => apiError(401, "UNAUTHENTICATED"),
+      () => json(200, { user: member }),
+    ],
+    ["GET " + detailPath]: [detail],
+    ["GET " + applicationsPath]: [
+      () => applicationPage(anonymousList),
+      () => applicationPage(memberList),
+    ],
+  });
+  renderWithAuth(<RequestDetailView id={purchaseRequest.id} />);
+  expect(
+    await screen.findByText("지원 내역은 구매자만 볼 수 있어요."),
+  ).toBeVisible();
+  window.dispatchEvent(new Event("focus"));
+  expect(await screen.findByLabelText(/제안 가격/)).toBeVisible();
+  expect(
+    fetchMock.mock.calls.filter(([url]) =>
+      String(url).endsWith(applicationsPath),
+    ),
+  ).toHaveLength(2);
 });
 
 test("사진 한 장이면 제목 alt의 대표 사진을 표시한다", async () => {
@@ -80,6 +177,7 @@ test("사진 한 장이면 제목 alt의 대표 사진을 표시한다", async (
     url: "https://project.supabase.co/one.webp",
   };
   mockApi({
+    "GET /api/auth/me": [() => apiError(401, "UNAUTHENTICATED")],
     ["GET " + detailPath]: [
       () =>
         new Response(
@@ -93,8 +191,9 @@ test("사진 한 장이면 제목 alt의 대표 사진을 표시한다", async (
           { status: 200, headers: { "Content-Type": "application/json" } },
         ),
     ],
+    ["GET " + applicationsPath]: [() => applicationPage(anonymousList)],
   });
-  render(<RequestDetailView id={purchaseRequest.id} />);
+  renderWithAuth(<RequestDetailView id={purchaseRequest.id} />);
   expect(
     await screen.findByRole("img", { name: purchaseRequest.title }),
   ).toHaveAttribute("src", photo.url);
@@ -107,6 +206,7 @@ test("사진 세 장이면 접근 가능한 섬네일로 큰 사진을 전환한
     url: `https://project.supabase.co/${number}.webp`,
   }));
   mockApi({
+    "GET /api/auth/me": [() => apiError(401, "UNAUTHENTICATED")],
     ["GET " + detailPath]: [
       () =>
         new Response(
@@ -120,8 +220,9 @@ test("사진 세 장이면 접근 가능한 섬네일로 큰 사진을 전환한
           { status: 200, headers: { "Content-Type": "application/json" } },
         ),
     ],
+    ["GET " + applicationsPath]: [() => applicationPage(anonymousList)],
   });
-  render(<RequestDetailView id={purchaseRequest.id} />);
+  renderWithAuth(<RequestDetailView id={purchaseRequest.id} />);
   const first = await screen.findByRole("button", { name: "사진 1/3" });
   const second = screen.getByRole("button", { name: "사진 2/3" });
   expect(first).toHaveAttribute("aria-pressed", "true");

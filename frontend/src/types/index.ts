@@ -2,6 +2,11 @@ export type RequestStatus = "OPEN" | "MATCHED" | "CLOSED";
 export type Category =
   "DIGITAL" | "APPLIANCE" | "FURNITURE" | "FASHION" | "BOOK" | "SPORTS" | "ETC";
 
+export interface RequestPhoto {
+  id: string;
+  url: string;
+}
+
 export interface PurchaseRequest {
   id: string;
   title: string;
@@ -14,6 +19,8 @@ export interface PurchaseRequest {
   status: RequestStatus;
   buyerNickname: string;
   imageUrl?: string;
+  /** 대표 사진이 첫 번째. 사진이 없으면 필드 자체가 없다. */
+  photos?: RequestPhoto[];
   applicationCount: number;
   createdAt: string;
 }
@@ -51,7 +58,7 @@ export interface RequestListResponse {
   offset: number;
 }
 
-/** 등록 API 본문. 서버가 받는 7개 필드와 정확히 일치한다. */
+/** 등록 API 본문. 서버가 받는 7개 필드(+ 선택 photoIds)와 정확히 일치한다. */
 export interface CreatePurchaseRequestInput {
   title: string;
   category: Category;
@@ -60,6 +67,8 @@ export interface CreatePurchaseRequestInput {
   priceMax: number;
   location: string;
   description: string;
+  /** 업로드가 끝난 사진 ID(표시 순서). 비어 있으면 전송하지 않는다. */
+  photoIds?: string[];
 }
 
 export type ApplicationViewerRole =

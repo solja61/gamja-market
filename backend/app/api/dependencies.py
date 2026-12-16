@@ -1,7 +1,8 @@
-from fastapi import Request
+from fastapi import Depends, Request
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
+from app.core.storage import SupabaseStorage
 from app.db.session import get_db
 from app.services.auth import AuthError, authenticated_user
 
@@ -32,4 +33,14 @@ def get_current_user(request: Request, db: Session, settings: Settings) -> objec
     return authenticated_user(db, request.cookies.get(settings.session_cookie_name))
 
 
-__all__ = ["get_db", "get_settings", "get_current_user", "require_allowed_origin"]
+def get_storage(settings: Settings = Depends(get_settings)):
+    if not (settings.supabase_url and settings.supabase_secret_key and settings.photo_bucket):
+        return None
+    return SupabaseStorage(
+        supabase_url=settings.supabase_url,
+        secret_key=settings.supabase_secret_key.get_secret_value(),
+        bucket=settings.photo_bucket,
+    )
+
+
+__all__ = ["get_db", "get_settings", "get_current_user", "get_storage", "require_allowed_origin"]

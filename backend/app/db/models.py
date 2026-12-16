@@ -89,6 +89,48 @@ class PurchaseRequest(Base):
     )
 
 
+class RequestPhoto(Base):
+    __tablename__ = "request_photos"
+    __table_args__ = (
+        UniqueConstraint("storage_path", name="uq_request_photos_storage_path"),
+        UniqueConstraint("request_id", "position", name="uq_request_photos_request_position"),
+        CheckConstraint(
+            "content_type IN ('image/jpeg', 'image/png', 'image/webp')",
+            name="ck_request_photos_content_type",
+        ),
+        CheckConstraint("size_bytes BETWEEN 1 AND 5242880", name="ck_request_photos_size"),
+        CheckConstraint("status IN ('PENDING', 'ATTACHED')", name="ck_request_photos_status"),
+        CheckConstraint("position BETWEEN 0 AND 4", name="ck_request_photos_position"),
+        CheckConstraint(
+            "(status = 'PENDING' AND request_id IS NULL AND position IS NULL "
+            "AND attached_at IS NULL) "
+            "OR (status = 'ATTACHED' AND request_id IS NOT NULL AND position IS NOT NULL "
+            "AND attached_at IS NOT NULL)",
+            name="ck_request_photos_state",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    uploader_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    request_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("purchase_requests.id", ondelete="CASCADE"), nullable=True
+    )
+    storage_path: Mapped[str] = mapped_column(String(100), nullable=False)
+    content_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(10), nullable=False, server_default=text("'PENDING'")
+    )
+    position: Mapped[int | None] = mapped_column(nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("CURRENT_TIMESTAMP")
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    attached_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class SellerApplication(Base):
     __tablename__ = "seller_applications"
     __table_args__ = (

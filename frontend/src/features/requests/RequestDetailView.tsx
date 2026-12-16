@@ -12,6 +12,7 @@ import { getApplications, getRequestById } from "@/lib/data";
 import { formatPriceRange, formatRelativeTime } from "@/lib/format";
 import { categories } from "@/lib/labels";
 import type { ApplicationListResponse, PurchaseRequest } from "@/types";
+import { RequestPhotoGallery } from "./RequestPhotoGallery";
 import { RequestVisual } from "./RequestVisual";
 
 type Result =
@@ -135,6 +136,7 @@ export function RequestDetailView({ id }: { id: string }) {
   }
 
   const { request } = result;
+  const photos = request.photos ?? [];
   // 같은 요청의 이전 결과는 재조회 중에도 보여 준다(폼·입력이 사라지지 않도록).
   const applications: ApplicationsState =
     listResult?.id === id &&
@@ -147,7 +149,11 @@ export function RequestDetailView({ id }: { id: string }) {
         ← 구매요청 목록
       </Link>
       <article className="panel detail-intro">
-        <RequestVisual request={request} />
+        {photos.length >= 2 ? (
+          <RequestPhotoGallery request={request} photos={photos} />
+        ) : (
+          <RequestVisual request={request} />
+        )}
         <div className="detail-summary">
           <div className="detail-badges">
             <p className="category">{categories[request.category].label}</p>

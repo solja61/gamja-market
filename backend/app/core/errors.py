@@ -13,3 +13,4 @@ class AppError(Exception):
         self.message = message
         self.fields = fields or {}
         self.clear_session_cookie = clear_session_cookie
+        self.retry_after: str | None = None

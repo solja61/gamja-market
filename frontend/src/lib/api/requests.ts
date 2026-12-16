@@ -3,6 +3,7 @@ import type {
   CreatePurchaseRequestInput,
   PurchaseRequest,
   RequestListQuery,
+  RequestPhoto,
   RequestListResponse,
 } from "@/types";
 import { isRecord, networkError, readJson, request } from "./client";
@@ -31,11 +32,39 @@ function parsePurchaseRequest(value: unknown): PurchaseRequest {
     typeof value.buyerNickname === "string" &&
     isInteger(value.applicationCount) &&
     typeof value.createdAt === "string" &&
-    (value.imageUrl === undefined || typeof value.imageUrl === "string")
+    (value.imageUrl == null || typeof value.imageUrl === "string")
   ) {
-    return value as unknown as PurchaseRequest;
+    const photos = parsePhotos(value.photos);
+    // 서버는 사진이 없으면 두 키를 생략하지만 null도 "사진 없음"으로 관대하게 받는다.
+    const result: Record<string, unknown> = { ...value };
+    delete result.imageUrl;
+    delete result.photos;
+    if (typeof value.imageUrl === "string") result.imageUrl = value.imageUrl;
+    if (photos.length) result.photos = photos;
+    return result as unknown as PurchaseRequest;
   }
   throw networkError(200);
+}
+
+function isHttpUrl(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  try {
+    const { protocol } = new URL(value);
+    return protocol === "https:" || protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
+function parsePhotos(value: unknown): RequestPhoto[] {
+  if (value == null) return [];
+  if (!Array.isArray(value)) throw networkError(200);
+  return value.map((item) => {
+    if (isRecord(item) && typeof item.id === "string" && isHttpUrl(item.url)) {
+      return { id: item.id, url: item.url };
+    }
+    throw networkError(200);
+  });
 }
 
 function parseEnvelope(body: unknown): PurchaseRequest {
@@ -95,7 +124,10 @@ export async function fetchRequest(id: string, signal?: AbortSignal) {
   return parseEnvelope(await readJson(response));
 }
 
-/** 폼 상태를 그대로 직렬화하지 않고 계약의 7개 필드만 명시적으로 구성한다. */
+/**
+ * 폼 상태를 그대로 직렬화하지 않고 계약의 7개 필드만 명시적으로 구성한다.
+ * 사진 ID가 있을 때만 photoIds를 추가한다(없으면 3단계와 같은 7개 키).
+ */
 export async function createRequest(input: CreatePurchaseRequestInput) {
   const body: CreatePurchaseRequestInput = {
     title: input.title,
@@ -106,6 +138,7 @@ export async function createRequest(input: CreatePurchaseRequestInput) {
     location: input.location,
     description: input.description,
   };
+  if (input.photoIds?.length) body.photoIds = [...input.photoIds];
   const response = await request("/api/requests", { method: "POST", body });
   return parseEnvelope(await readJson(response));
 }

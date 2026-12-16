@@ -8,10 +8,12 @@ import { ApiError } from "@/lib/api/client";
 import { createRequest } from "@/lib/data";
 import { categories } from "@/lib/labels";
 import type { Category } from "@/types";
+import { PhotoPicker } from "./photos/PhotoPicker";
+import { usePhotoUploads } from "./photos/usePhotoUploads";
 
 type Field =
   "title" | "category" | "priceMin" | "priceMax" | "location" | "description";
-type ErrorKey = Field | "specs";
+type ErrorKey = Field | "specs" | "photos";
 type Errors = Partial<Record<ErrorKey, string>>;
 
 // 화면 순서. 첫 오류 필드 포커스에 사용한다.
@@ -23,6 +25,7 @@ const FIELD_ORDER: ErrorKey[] = [
   "priceMax",
   "location",
   "description",
+  "photos",
 ];
 const FOCUS_ID: Record<ErrorKey, string> = {
   title: "title",
@@ -32,12 +35,17 @@ const FOCUS_ID: Record<ErrorKey, string> = {
   priceMax: "priceMax",
   location: "location",
   description: "description",
+  photos: "photos",
 };
 
 const MAX_PRICE = 1_000_000_000;
 const MAX_SPECS = 10;
 const GENERIC_ERROR = "등록하지 못했어요. 잠시 후 다시 시도해 주세요.";
 const EXPIRED_ERROR = "로그인이 만료됐어요. 다시 로그인한 뒤 등록해 주세요.";
+const PHOTO_FAILED_ERROR = "올리지 못한 사진을 다시 시도하거나 삭제해 주세요.";
+const PHOTO_STORAGE_ERROR =
+  "사진을 확인하지 못했어요. 잠시 후 다시 시도하거나 사진을 빼고 등록해 주세요.";
+const PHOTO_INDEX = /^photoIds\.(\d+)$/;
 
 /** 서버와 같은 기준(코드 포인트)으로 길이를 센다. */
 const length = (value: string) => Array.from(value).length;
@@ -86,6 +94,7 @@ export function RequestForm() {
   const [submitting, setSubmitting] = useState(false);
   // 상태 갱신 전에 들어오는 연속 제출까지 막는다.
   const submittingRef = useRef(false);
+  const photos = usePhotoUploads({ onAuthExpired: () => setExpired(true) });
 
   function addTag() {
     const tag = tagDraft.trim();
@@ -101,7 +110,10 @@ export function RequestForm() {
 
   function focusFirst(next: Errors) {
     const first = FIELD_ORDER.find((field) => next[field]);
-    if (first) {
+    if (first === "photos") {
+      // 사진 영역은 제출 직후 바로 포커스한다.
+      document.getElementById(FOCUS_ID.photos)?.focus();
+    } else if (first) {
       requestAnimationFrame(() =>
         document.getElementById(FOCUS_ID[first])?.focus(),
       );
@@ -110,7 +122,7 @@ export function RequestForm() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (submittingRef.current) return;
+    if (submittingRef.current || photos.busy) return;
     const data = new FormData(event.currentTarget);
     const fields: Field[] = [
       "title",
@@ -124,6 +136,7 @@ export function RequestForm() {
       fields.map((field) => [field, String(data.get(field) ?? "").trim()]),
     ) as Record<Field, string>;
     const nextErrors = validate(values);
+    if (photos.hasFailed) nextErrors.photos = PHOTO_FAILED_ERROR;
     setFormErrors([]);
     setExpired(false);
     setErrors(nextErrors);
@@ -132,6 +145,7 @@ export function RequestForm() {
       return;
     }
 
+    const sent = photos.items.filter((item) => item.status === "uploaded");
     submittingRef.current = true;
     setSubmitting(true);
     try {
@@ -143,18 +157,20 @@ export function RequestForm() {
         priceMax: Number(values.priceMax),
         location: values.location,
         description: values.description,
+        photoIds: sent.flatMap((item) => (item.photoId ? [item.photoId] : [])),
       });
+      photos.release();
       // 성공하면 상세로 이동하므로 제출 중 상태를 유지해 중복 제출을 막는다.
       showNotice("구매요청을 등록했어요.");
       router.push("/requests/" + created.id);
     } catch (error) {
       submittingRef.current = false;
       setSubmitting(false);
-      handleFailure(error);
+      handleFailure(error, sent);
     }
   }
 
-  function handleFailure(error: unknown) {
+  function handleFailure(error: unknown, sent: { key: string }[]) {
     if (!(error instanceof ApiError)) {
       setFormErrors([GENERIC_ERROR]);
       return;
@@ -166,18 +182,37 @@ export function RequestForm() {
     if (error.status === 422) {
       const mapped: Errors = {};
       const general: string[] = [];
+      let photoFailed = false;
       for (const [name, messages] of Object.entries(error.fields)) {
-        if (Object.hasOwn(FOCUS_ID, name)) {
+        const photoIndex = PHOTO_INDEX.exec(name);
+        if (photoIndex) {
+          // photoIds.<i>는 서버로 보낸 i번째 사진이다. 그 사진만 실패 처리한다.
+          const target = sent[Number(photoIndex[1])];
+          if (target) {
+            photos.reject(target.key, messages.join(" "));
+            photoFailed = true;
+          }
+        } else if (name === "photoIds") {
+          mapped.photos = messageOf(messages);
+        } else if (Object.hasOwn(FOCUS_ID, name)) {
           mapped[name as ErrorKey] = messageOf(messages);
         } else {
           general.push(...messages);
         }
       }
       setErrors(mapped);
-      focusFirst(mapped);
-      setFormErrors(
-        general.length || Object.keys(mapped).length ? general : [GENERIC_ERROR],
+      focusFirst(
+        photoFailed ? { ...mapped, photos: mapped.photos ?? "…" } : mapped,
       );
+      setFormErrors(
+        general.length || Object.keys(mapped).length || photoFailed
+          ? general
+          : [GENERIC_ERROR],
+      );
+      return;
+    }
+    if (error.code === "STORAGE_UNAVAILABLE") {
+      setFormErrors([PHOTO_STORAGE_ERROR]);
       return;
     }
     setFormErrors([
@@ -353,9 +388,12 @@ export function RequestForm() {
         />
         {errorFor("description")}
       </div>
-      <button type="button" className="photo-placeholder" disabled>
-        사진 · 5단계에서 지원 예정
-      </button>
+      <PhotoPicker photos={photos} error={errors.photos} />
+      {photos.busy && (
+        <p className="muted" role="status">
+          사진을 올리는 중이에요.
+        </p>
+      )}
       {(expired || formErrors.length > 0) && (
         <div className="field-error form-error" role="alert">
           {expired && (
@@ -371,7 +409,11 @@ export function RequestForm() {
           ))}
         </div>
       )}
-      <button type="submit" className="button primary" disabled={submitting}>
+      <button
+        type="submit"
+        className="button primary"
+        disabled={submitting || photos.busy}
+      >
         {submitting ? "등록 중…" : "구매요청 등록"}
       </button>
     </form>

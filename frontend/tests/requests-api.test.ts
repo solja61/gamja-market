@@ -85,6 +85,79 @@ test("상세 및 등록 요청은 세션 쿠키를 전송하고 등록은 계약
   ).toMatch(/^application\/json\b/);
 });
 
+test("사진 ID가 있을 때만 등록 본문에 순서를 보존한 여덟 번째 키를 보낸다", async () => {
+  const photoIds = [
+    "11111111-1111-4111-8111-111111111111",
+    "22222222-2222-4222-8222-222222222222",
+  ];
+  const fetchMock = mockApi({ ["POST " + requestPath]: [created] });
+  await createRequest({
+    ...requestInput,
+    specs: [...requestInput.specs],
+    photoIds,
+  });
+  expect(bodyOf(fetchMock.mock.calls[0])).toEqual({
+    ...requestInput,
+    photoIds,
+  });
+  expect(Object.keys(bodyOf(fetchMock.mock.calls[0]))).toHaveLength(8);
+});
+
+test("사진 필드 누락과 null은 사진 없음으로, 유효한 배열은 서버 순서대로 파싱한다", async () => {
+  const photos = [
+    {
+      id: "11111111-1111-4111-8111-111111111111",
+      url: "https://project.supabase.co/one.webp",
+    },
+    {
+      id: "22222222-2222-4222-8222-222222222222",
+      url: "https://project.supabase.co/two.png",
+    },
+  ];
+  mockApi({
+    ["GET " + detailPath]: [
+      detail,
+      () => json(200, { request: { ...purchaseRequest, imageUrl: null } }),
+      () =>
+        json(200, {
+          request: {
+            ...purchaseRequest,
+            imageUrl: photos[0].url,
+            photos,
+          },
+        }),
+    ],
+  });
+  await expect(fetchRequest(purchaseRequest.id)).resolves.not.toHaveProperty(
+    "photos",
+  );
+  await expect(fetchRequest(purchaseRequest.id)).resolves.not.toHaveProperty(
+    "imageUrl",
+  );
+  await expect(fetchRequest(purchaseRequest.id)).resolves.toMatchObject({
+    imageUrl: photos[0].url,
+    photos,
+  });
+});
+
+test.each([
+  [{ id: "photo", url: "javascript:alert(1)" }],
+  [{ id: 1, url: "https://project.supabase.co/one.webp" }],
+  [{ id: "photo" }],
+])("잘못된 photos 항목 %o은 NETWORK_ERROR가 된다", async (photos) => {
+  mockApi({
+    ["GET " + detailPath]: [
+      () =>
+        json(200, {
+          request: { ...purchaseRequest, imageUrl: null, photos },
+        }),
+    ],
+  });
+  await expect(fetchRequest(purchaseRequest.id)).rejects.toMatchObject({
+    code: "NETWORK_ERROR",
+  });
+});
+
 test("401은 기존 인증 리스너에 통지하고 404와 422 오류를 보존한다", async () => {
   const fields = { specs: ["스펙을 확인해 주세요."] };
   mockApi({

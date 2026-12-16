@@ -25,6 +25,8 @@ export interface SellerApplication {
   offeredPrice: number;
   itemCondition: string;
   message: string;
+  /** 보는 사람이 그 방의 참여자일 때만 값이 있다. */
+  chatRoomId: string | null;
   createdAt: string;
 }
 
@@ -58,4 +60,45 @@ export interface CreatePurchaseRequestInput {
   priceMax: number;
   location: string;
   description: string;
+}
+
+export type ApplicationViewerRole =
+  "ANONYMOUS" | "BUYER" | "APPLICANT" | "MEMBER";
+
+export interface ApplicationViewer {
+  role: ApplicationViewerRole;
+  canApply: boolean;
+  myApplicationId: string | null;
+}
+
+export interface ApplicationListResponse {
+  viewer: ApplicationViewer;
+  /** 역할과 무관한 전체 지원 수 */
+  total: number;
+  items: SellerApplication[];
+}
+
+/** 지원 등록 API 본문. 서버가 받는 3개 필드와 정확히 일치한다. */
+export interface CreateApplicationInput {
+  offeredPrice: number;
+  itemCondition: string;
+  message: string;
+}
+
+export interface CreatedApplication {
+  application: SellerApplication;
+  chatRoom: { id: string };
+}
+
+export type ChatRole = "BUYER" | "SELLER";
+
+export interface ChatRoom {
+  id: string;
+  applicationId: string;
+  request: { id: string; title: string; status: RequestStatus };
+  buyerNickname: string;
+  sellerNickname: string;
+  myRole: ChatRole;
+  application: CreateApplicationInput;
+  createdAt: string;
 }

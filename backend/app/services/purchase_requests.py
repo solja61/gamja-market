@@ -9,7 +9,7 @@ from app.repositories import purchase_requests
 from app.schemas.requests import PurchaseRequestCreate, PurchaseRequestOut
 
 
-def _out(request: PurchaseRequest) -> PurchaseRequestOut:
+def _out(request: PurchaseRequest, application_count: int) -> PurchaseRequestOut:
     return PurchaseRequestOut(
         id=request.id,
         title=request.title,
@@ -21,7 +21,7 @@ def _out(request: PurchaseRequest) -> PurchaseRequestOut:
         location=request.location,
         status=request.status,
         buyer_nickname=f"감자-{request.buyer_id.hex[:6].upper()}",
-        application_count=0,
+        application_count=application_count,
         created_at=request.created_at,
     )
 
@@ -32,7 +32,7 @@ def create(db: Session, *, buyer: User, payload: PurchaseRequestCreate) -> Purch
         purchase_requests.add(db, request)
         db.commit()
         db.refresh(request)
-        return _out(request)
+        return _out(request, 0)
     except SQLAlchemyError as error:
         db.rollback()
         raise AppError(
@@ -42,8 +42,8 @@ def create(db: Session, *, buyer: User, payload: PurchaseRequestCreate) -> Purch
 
 def get(db: Session, request_id: UUID) -> PurchaseRequestOut | None:
     try:
-        request = purchase_requests.get_by_id(db, request_id)
-        return _out(request) if request else None
+        row = purchase_requests.get_by_id(db, request_id)
+        return _out(*row) if row else None
     except SQLAlchemyError as error:
         raise AppError(
             503, "SERVICE_UNAVAILABLE", "서비스를 일시적으로 사용할 수 없어요."
@@ -56,7 +56,7 @@ def list_page(db: Session, **kwargs) -> tuple[list[PurchaseRequestOut], int]:
         total = purchase_requests.count_requests(
             db, q=kwargs["q"], category=kwargs["category"], status=kwargs["status"]
         )
-        return [_out(row) for row in rows], total
+        return [_out(*row) for row in rows], total
     except SQLAlchemyError as error:
         raise AppError(
             503, "SERVICE_UNAVAILABLE", "서비스를 일시적으로 사용할 수 없어요."

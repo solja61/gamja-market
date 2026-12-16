@@ -1,13 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { StatusBadge } from "@/components/Badge";
-import { getRequestById } from "@/lib/data";
+import {
+  ApplicationPanel,
+  type ApplicationsState,
+} from "@/features/applications/ApplicationPanel";
+import { useAuth } from "@/features/auth/AuthProvider";
+import { getApplications, getRequestById } from "@/lib/data";
 import { formatPriceRange, formatRelativeTime } from "@/lib/format";
 import { categories } from "@/lib/labels";
-import type { PurchaseRequest } from "@/types";
-import { ApplicationList } from "./ApplicationList";
+import type { ApplicationListResponse, PurchaseRequest } from "@/types";
 import { RequestVisual } from "./RequestVisual";
 
 type Result =
@@ -15,10 +19,34 @@ type Result =
   | { key: string; kind: "missing" }
   | { key: string; kind: "error" };
 
+type ListResult = {
+  id: string;
+  key: string;
+  state: { kind: "ready"; data: ApplicationListResponse } | { kind: "error" };
+};
+
 export function RequestDetailView({ id }: { id: string }) {
+  const { status, user } = useAuth();
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<Result | null>(null);
   const key = id + ":" + attempt;
+  const refreshRef = useRef<AbortController | null>(null);
+
+  const [listAttempt, setListAttempt] = useState(0);
+  const [listResult, setListResult] = useState<ListResult | null>(null);
+  const listKey = id + ":" + listAttempt;
+
+  // 로그인·로그아웃·401로 회원이 바뀌면 지원 목록을 다시 조회한다. 최초 확인(loading →
+  // 확정)은 쿠키로 이미 조회한 결과가 유효하므로 다시 조회하지 않는다.
+  const settledUserId =
+    status === "loading" || status === "error" ? undefined : (user?.id ?? null);
+  const [sessionUserId, setSessionUserId] = useState<string | null | undefined>(
+    undefined,
+  );
+  if (settledUserId !== undefined && settledUserId !== sessionUserId) {
+    setSessionUserId(settledUserId);
+    if (sessionUserId !== undefined) setListAttempt((value) => value + 1);
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -26,17 +54,57 @@ export function RequestDetailView({ id }: { id: string }) {
       .then((request) => {
         if (controller.signal.aborted) return;
         setResult(
-          request
-            ? { key, kind: "found", request }
-            : { key, kind: "missing" },
+          request ? { key, kind: "found", request } : { key, kind: "missing" },
         );
       })
       .catch(() => {
         if (controller.signal.aborted) return;
         setResult({ key, kind: "error" });
       });
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      refreshRef.current?.abort();
+    };
   }, [id, key]);
+
+  // 요청 본문과 독립적으로 조회한다. 실패해도 본문 표시를 막지 않는다.
+  useEffect(() => {
+    const controller = new AbortController();
+    getApplications(id, controller.signal)
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        setListResult({ id, key: listKey, state: { kind: "ready", data } });
+      })
+      .catch(() => {
+        if (controller.signal.aborted) return;
+        setListResult({ id, key: listKey, state: { kind: "error" } });
+      });
+    return () => controller.abort();
+  }, [id, listKey]);
+
+  /** 화면을 비우지 않고 요청 본문을 다시 읽는다. 실패하면 기존 표시를 유지한다. */
+  const refreshRequest = useCallback(() => {
+    refreshRef.current?.abort();
+    const controller = new AbortController();
+    refreshRef.current = controller;
+    getRequestById(id, controller.signal)
+      .then((request) => {
+        if (controller.signal.aborted) return;
+        setResult((current) =>
+          current?.key === key
+            ? request
+              ? { key, kind: "found", request }
+              : { key, kind: "missing" }
+            : current,
+        );
+      })
+      .catch(() => undefined);
+  }, [id, key]);
+
+  const handleChanged = useCallback(() => {
+    setListAttempt((value) => value + 1);
+    refreshRequest();
+  }, [refreshRequest]);
 
   if (result?.key !== key) {
     return <p role="status">구매요청을 불러오는 중이에요.</p>;
@@ -67,7 +135,12 @@ export function RequestDetailView({ id }: { id: string }) {
   }
 
   const { request } = result;
-  // 지원 기능은 4단계에서 추가된다. 그때까지는 항상 빈 목록이다.
+  // 같은 요청의 이전 결과는 재조회 중에도 보여 준다(폼·입력이 사라지지 않도록).
+  const applications: ApplicationsState =
+    listResult?.id === id &&
+    (listResult.key === listKey || listResult.state.kind === "ready")
+      ? listResult.state
+      : { kind: "loading" };
   return (
     <div className="page-stack">
       <Link href="/" className="back-link">
@@ -113,30 +186,13 @@ export function RequestDetailView({ id }: { id: string }) {
           </>
         )}
       </section>
-      <section>
-        <div className="section-heading">
-          <h2>지원한 판매자</h2>
-          <p>{request.applicationCount}명</p>
-        </div>
-        <ApplicationList
-          applications={[]}
-          priceMin={request.priceMin}
-          priceMax={request.priceMax}
-        />
-      </section>
-      <div className="panel action-panel">
-        <button
-          type="button"
-          className="button primary"
-          aria-describedby="apply-note"
-          disabled
-        >
-          판매자로 지원하기
-        </button>
-        <p id="apply-note" className="muted">
-          지원 기능 준비 중
-        </p>
-      </div>
+      <ApplicationPanel
+        request={request}
+        state={applications}
+        onRetry={() => setListAttempt((value) => value + 1)}
+        onChanged={handleChanged}
+        onMissing={() => setResult({ key, kind: "missing" })}
+      />
     </div>
   );
 }

@@ -73,3 +73,69 @@ test("상세 조회 장애를 표시하고 명시적으로 다시 시도한다",
   ).toBeVisible();
   expect(fetchMock).toHaveBeenCalledTimes(2);
 });
+
+test("사진 한 장이면 제목 alt의 대표 사진을 표시한다", async () => {
+  const photo = {
+    id: "11111111-1111-4111-8111-111111111111",
+    url: "https://project.supabase.co/one.webp",
+  };
+  mockApi({
+    ["GET " + detailPath]: [
+      () =>
+        new Response(
+          JSON.stringify({
+            request: {
+              ...purchaseRequest,
+              imageUrl: photo.url,
+              photos: [photo],
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+    ],
+  });
+  render(<RequestDetailView id={purchaseRequest.id} />);
+  expect(
+    await screen.findByRole("img", { name: purchaseRequest.title }),
+  ).toHaveAttribute("src", photo.url);
+  expect(screen.queryByRole("button", { name: /사진 1\/1/ })).toBeNull();
+});
+
+test("사진 세 장이면 접근 가능한 섬네일로 큰 사진을 전환한다", async () => {
+  const photos = [1, 2, 3].map((number) => ({
+    id: `${number}1111111-1111-4111-8111-111111111111`,
+    url: `https://project.supabase.co/${number}.webp`,
+  }));
+  mockApi({
+    ["GET " + detailPath]: [
+      () =>
+        new Response(
+          JSON.stringify({
+            request: {
+              ...purchaseRequest,
+              imageUrl: photos[0].url,
+              photos,
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+    ],
+  });
+  render(<RequestDetailView id={purchaseRequest.id} />);
+  const first = await screen.findByRole("button", { name: "사진 1/3" });
+  const second = screen.getByRole("button", { name: "사진 2/3" });
+  expect(first).toHaveAttribute("aria-pressed", "true");
+  expect(second).toHaveAttribute("aria-pressed", "false");
+  expect(
+    screen.getByRole("img", { name: `${purchaseRequest.title} 사진 1/3` }),
+  ).toHaveAttribute("src", photos[0].url);
+
+  await userEvent.click(second);
+  expect(second).toHaveAttribute("aria-pressed", "true");
+  expect(
+    screen.getByRole("img", { name: `${purchaseRequest.title} 사진 2/3` }),
+  ).toHaveAttribute("src", photos[1].url);
+  second.focus();
+  await userEvent.keyboard("{Enter}");
+  expect(second).toHaveFocus();
+});

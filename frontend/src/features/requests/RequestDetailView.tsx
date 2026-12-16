@@ -8,6 +8,7 @@ import { formatPriceRange, formatRelativeTime } from "@/lib/format";
 import { categories } from "@/lib/labels";
 import type { PurchaseRequest } from "@/types";
 import { ApplicationList } from "./ApplicationList";
+import { RequestPhotoGallery } from "./RequestPhotoGallery";
 import { RequestVisual } from "./RequestVisual";
 
 type Result =
@@ -26,9 +27,7 @@ export function RequestDetailView({ id }: { id: string }) {
       .then((request) => {
         if (controller.signal.aborted) return;
         setResult(
-          request
-            ? { key, kind: "found", request }
-            : { key, kind: "missing" },
+          request ? { key, kind: "found", request } : { key, kind: "missing" },
         );
       })
       .catch(() => {
@@ -67,6 +66,7 @@ export function RequestDetailView({ id }: { id: string }) {
   }
 
   const { request } = result;
+  const photos = request.photos ?? [];
   // 지원 기능은 4단계에서 추가된다. 그때까지는 항상 빈 목록이다.
   return (
     <div className="page-stack">
@@ -74,7 +74,11 @@ export function RequestDetailView({ id }: { id: string }) {
         ← 구매요청 목록
       </Link>
       <article className="panel detail-intro">
-        <RequestVisual request={request} />
+        {photos.length >= 2 ? (
+          <RequestPhotoGallery request={request} photos={photos} />
+        ) : (
+          <RequestVisual request={request} />
+        )}
         <div className="detail-summary">
           <div className="detail-badges">
             <p className="category">{categories[request.category].label}</p>

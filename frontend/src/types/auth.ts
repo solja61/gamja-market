@@ -30,6 +30,7 @@ export type ApiErrorCode =
   | "ORIGIN_NOT_ALLOWED"
   | "RATE_LIMITED"
   | "SERVICE_UNAVAILABLE"
+  | "STORAGE_UNAVAILABLE"
   | "INTERNAL_ERROR"
   /** 프론트 전용: 네트워크 단절·CORS 차단·JSON이 아닌 응답 등 */
   | "NETWORK_ERROR";

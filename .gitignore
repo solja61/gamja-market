@@ -1,2 +1,5 @@
 .vercel
 .env*
+_workspace/
+.local-storage/
+.pytest_cache/

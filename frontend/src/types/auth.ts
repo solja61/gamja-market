@@ -31,6 +31,10 @@ export type ApiErrorCode =
   | "RATE_LIMITED"
   | "SERVICE_UNAVAILABLE"
   | "INTERNAL_ERROR"
+  | "ALREADY_APPLIED"
+  | "REQUEST_NOT_OPEN"
+  | "CANNOT_APPLY_OWN_REQUEST"
+  | "CHAT_ROOM_NOT_FOUND"
   /** 프론트 전용: 네트워크 단절·CORS 차단·JSON이 아닌 응답 등 */
   | "NETWORK_ERROR";
 

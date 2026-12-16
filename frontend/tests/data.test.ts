@@ -1,9 +1,10 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
-import { getRequestById } from "@/lib/data";
+import { getChatRoomById, getRequestById } from "@/lib/data";
 import { apiError, mockApi } from "./auth-fixtures";
 import { detail, detailPath, purchaseRequest } from "./request-fixtures";
+import { chatRoom, chatRoomEnvelope } from "./application-fixtures";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -20,6 +21,23 @@ test("구매요청 상세는 API 응답을 반환하고 404만 null로 바꾼다
   );
   await expect(getRequestById(purchaseRequest.id)).resolves.toBeNull();
   await expect(getRequestById(purchaseRequest.id)).rejects.toMatchObject({
+    status: 503,
+    code: "SERVICE_UNAVAILABLE",
+  });
+});
+
+test("채팅방 상세는 404만 null로 바꾸고 권한·서비스 오류는 보존한다", async () => {
+  const path = "/api/chat-rooms/" + chatRoom.id;
+  mockApi({
+    ["GET " + path]: [
+      chatRoomEnvelope,
+      () => apiError(404, "CHAT_ROOM_NOT_FOUND"),
+      () => apiError(503, "SERVICE_UNAVAILABLE"),
+    ],
+  });
+  await expect(getChatRoomById(chatRoom.id)).resolves.toEqual(chatRoom);
+  await expect(getChatRoomById(chatRoom.id)).resolves.toBeNull();
+  await expect(getChatRoomById(chatRoom.id)).rejects.toMatchObject({
     status: 503,
     code: "SERVICE_UNAVAILABLE",
   });

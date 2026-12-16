@@ -5,6 +5,7 @@ from uuid import UUID, uuid4
 import pytest
 from alembic import command
 from alembic.config import Config
+from alembic.script import ScriptDirectory
 from sqlalchemy import event, inspect, text, update
 from sqlalchemy.exc import OperationalError
 
@@ -62,7 +63,9 @@ def test_migration_round_trip(test_engine):
     with test_engine.begin() as connection:
         config = Config("alembic.ini")
         config.attributes["connection"] = connection
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "20261214_0002"
+        [head] = ScriptDirectory.from_config(config).get_heads()
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == head
+        assert inspect(connection).has_table("alembic_version")
         assert inspect(connection).has_table("purchase_requests")
         command.downgrade(config, "20261213_0001")
         assert not inspect(connection).has_table("purchase_requests")

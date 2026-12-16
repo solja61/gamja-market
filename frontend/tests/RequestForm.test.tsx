@@ -125,9 +125,10 @@ test("인증 확인 실패 시 재확인 후 로그인 회원에게 폼을 표�
   expect(screen.queryByLabelText(/제목/)).toBeNull();
   await userEvent.click(screen.getByRole("button", { name: "다시 확인" }));
   expect(await screen.findByLabelText(/제목/)).toBeVisible();
+  expect(screen.getByText("사진 추가 (0/5)")).toBeVisible();
   expect(
-    screen.getByRole("button", { name: "사진 · 5단계에서 지원 예정" }),
-  ).toBeDisabled();
+    screen.queryByRole("button", { name: "사진 · 5단계에서 지원 예정" }),
+  ).toBeNull();
 });
 
 test("필수값 누락을 필드 아래에 표시하고 첫 오류에 포커스하며 등록 요청은 보내지 않는다", async () => {

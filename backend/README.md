@@ -18,3 +18,11 @@ workspace's development database (`docker compose up -d postgres`), verify it is
 with `docker compose ps`, then apply `uv run alembic upgrade head`. Check the result with
 `uv run alembic current` and `docker compose exec postgres psql -U gamja -d gamja_market -c "\\d purchase_requests"`.
 Do not apply this migration to a production or remote database without human approval.
+
+## Request photos
+
+Photo tickets require `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, and `PHOTO_BUCKET`. The browser
+uploads directly to Supabase Storage using a short-lived signed URL; never expose the service-role
+key to the frontend. Configure the bucket as public with JPEG, PNG, and WebP allowed and a 5 MB
+file-size limit. Expired unattached objects can be removed manually with
+`uv run python -m app.cli.cleanup_request_photos --dry-run` (then rerun without `--dry-run`).

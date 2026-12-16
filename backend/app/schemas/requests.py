@@ -2,8 +2,11 @@ import re
 import uuid
 from datetime import UTC, datetime
 from typing import Literal
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from app.schemas.request_photos import RequestPhotoOut
 
 CATEGORY_VALUES = ("DIGITAL", "APPLIANCE", "FURNITURE", "FASHION", "BOOK", "SPORTS", "ETC")
 STATUS_VALUES = ("OPEN", "MATCHED", "CLOSED")
@@ -30,6 +33,9 @@ class PurchaseRequestCreate(BaseModel):
     price_max: int = Field(validation_alias="priceMax", serialization_alias="priceMax")
     location: str
     description: str = ""
+    photo_ids: list[UUID] = Field(
+        default_factory=list, validation_alias="photoIds", serialization_alias="photoIds"
+    )
 
     @field_validator("title", "location", "description", mode="before")
     @classmethod
@@ -79,6 +85,23 @@ class PurchaseRequestCreate(BaseModel):
             raise ValueError("스펙은 중복 없이 입력해 주세요.")
         return normalized
 
+    @field_validator("photo_ids", mode="before")
+    @classmethod
+    def validate_photo_ids(cls, value: object) -> list[UUID]:
+        if not isinstance(value, list) or len(value) > 5:
+            raise ValueError("사진은 최대 5장까지 첨부할 수 있어요.")
+        parsed: list[UUID] = []
+        for item in value:
+            if not isinstance(item, str):
+                raise ValueError("사진 정보를 확인해 주세요.")
+            try:
+                parsed.append(UUID(item))
+            except ValueError as error:
+                raise ValueError("사진 정보를 확인해 주세요.") from error
+        if len(set(parsed)) != len(parsed):
+            raise ValueError("같은 사진을 두 번 첨부할 수 없어요.")
+        return parsed
+
     @field_validator("price_min", "price_max", mode="before")
     @classmethod
     def strict_integer(cls, value: object) -> object:
@@ -115,6 +138,8 @@ class PurchaseRequestOut(BaseModel):
     buyer_nickname: str = Field(serialization_alias="buyerNickname")
     application_count: int = Field(serialization_alias="applicationCount")
     created_at: datetime = Field(serialization_alias="createdAt")
+    image_url: str | None = Field(default=None, serialization_alias="imageUrl")
+    photos: list[RequestPhotoOut] | None = None
 
     @field_validator("created_at", mode="after")
     @classmethod

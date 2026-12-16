@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import field_validator
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -11,6 +11,9 @@ class Settings(BaseSettings):
     frontend_origins: list[str] | str = ["http://localhost:3000"]
     app_env: str = "development"
     session_ttl_seconds: int = 604800
+    supabase_url: str | None = None
+    supabase_secret_key: SecretStr | None = None
+    photo_bucket: str | None = None
 
     @field_validator("frontend_origins", mode="before")
     @classmethod

@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
-from app.api.dependencies import get_db, get_settings, require_allowed_origin
+from app.api.dependencies import get_db, get_settings, get_storage, require_allowed_origin
 from app.api.json_body import parse_json_body
 from app.core.config import Settings
 from app.core.errors import AppError
@@ -23,7 +23,7 @@ router = APIRouter(prefix="/api/requests", tags=["requests"])
 
 def _body_fields(error: ValidationError) -> dict[str, list[str]]:
     fields: dict[str, list[str]] = {}
-    aliases = {"price_min": "priceMin", "price_max": "priceMax"}
+    aliases = {"price_min": "priceMin", "price_max": "priceMax", "photo_ids": "photoIds"}
     for item in error.errors():
         loc = item.get("loc", ())
         key = aliases.get(str(loc[-1]), str(loc[-1])) if loc else "_form"
@@ -37,6 +37,7 @@ def _body_fields(error: ValidationError) -> dict[str, list[str]]:
             "priceMax",
             "location",
             "description",
+            "photoIds",
         }:
             key = "_form"
         message = str(item.get("msg", "입력 내용을 확인해 주세요.")).replace("Value error, ", "")
@@ -53,8 +54,8 @@ def _query_error(field: str) -> AppError:
     )
 
 
-@router.get("", response_model=PurchaseRequestPage)
-async def list_route(request: Request, db: Session = Depends(get_db)):
+@router.get("", response_model=PurchaseRequestPage, response_model_exclude_none=True)
+async def list_route(request: Request, db: Session = Depends(get_db), storage=Depends(get_storage)):
     params = request.query_params
     q = params.get("q")
     if q is not None:
@@ -84,29 +85,43 @@ async def list_route(request: Request, db: Session = Depends(get_db)):
     if not 0 <= offset <= 10000:
         raise _query_error("offset")
     items, total = purchase_requests.list_page(
-        db, q=q, category=category, status=status, sort=sort, limit=limit, offset=offset
+        db,
+        q=q,
+        category=category,
+        status=status,
+        sort=sort,
+        limit=limit,
+        offset=offset,
+        storage=storage,
     )
     return PurchaseRequestPage(items=items, total=total, limit=limit, offset=offset)
 
 
-@router.get("/{request_id}", response_model=PurchaseRequestEnvelope)
-async def detail_route(request_id: str, db: Session = Depends(get_db)):
+@router.get(
+    "/{request_id}", response_model=PurchaseRequestEnvelope, response_model_exclude_none=True
+)
+async def detail_route(
+    request_id: str, db: Session = Depends(get_db), storage=Depends(get_storage)
+):
     try:
         parsed_id = UUID(request_id)
     except ValueError as error:
         raise AppError(404, "REQUEST_NOT_FOUND", "찾으시는 구매요청이 없어요.") from error
-    request = purchase_requests.get(db, parsed_id)
+    request = purchase_requests.get(db, parsed_id, storage=storage)
     if not request:
         raise AppError(404, "REQUEST_NOT_FOUND", "찾으시는 구매요청이 없어요.")
     return PurchaseRequestEnvelope(request=request)
 
 
-@router.post("", status_code=201, response_model=PurchaseRequestEnvelope)
+@router.post(
+    "", status_code=201, response_model=PurchaseRequestEnvelope, response_model_exclude_none=True
+)
 async def create_route(
     request: Request,
     response: Response,
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
+    storage=Depends(get_storage),
 ):
     require_allowed_origin(request, settings)
     try:
@@ -116,6 +131,6 @@ async def create_route(
             error.clear_session_cookie = True
         raise
     payload = await parse_json_body(request, PurchaseRequestCreate, _body_fields)
-    created = purchase_requests.create(db, buyer=buyer, payload=payload)
+    created = purchase_requests.create(db, buyer=buyer, payload=payload, storage=storage)
     response.headers["Location"] = f"/api/requests/{created.id}"
     return PurchaseRequestEnvelope(request=created)

@@ -71,6 +71,14 @@ select {
   font-weight: 900;
   letter-spacing: -0.06em;
   white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25em;
+}
+.brand-icon {
+  font-size: 1.6em;
+  line-height: 1;
+  letter-spacing: 0;
 }
 .header-row nav {
   @apply flex items-center;

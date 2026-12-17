@@ -61,7 +61,10 @@ export function Header() {
     <header className="site-header">
       <div className="container header-row">
         <Link href="/" className="brand">
-          🥔 감자마켓
+          <span className="brand-icon" aria-hidden="true">
+            🥔
+          </span>
+          감자마켓
         </Link>
         <nav aria-label="주 메뉴">
           <Link href="/requests/new" className="button primary">
